@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SVG Converter Pro</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --ink: #0d0d0d; --ink-2: #3a3a3a; --ink-3: #6b6b6b;
+  --paper: #f5f2eb; --paper-2: #ece8df; --paper-3: #e0dbd0;
+  --accent: #e05c2a; --accent-2: #c44a1a;
+  --green: #1a7a3a; --blue: #1a4fa0; --purple: #6b21a8;
+}
+body { font-family:'Syne',sans-serif; background:var(--paper); color:var(--ink); min-height:100vh; display:flex; flex-direction:column; }
+header { padding:1.1rem 2rem; display:flex; align-items:center; gap:1.25rem; background:var(--ink); color:var(--paper); border-bottom:2px solid var(--accent); }
+.logo { font-size:1.4rem; font-weight:800; letter-spacing:-0.02em; }
+.logo span { color:var(--accent); }
+.tagline { font-family:'DM Mono',monospace; font-size:0.7rem; color:#888; letter-spacing:0.05em; }
+main { flex:1; display:grid; grid-template-columns:1fr 400px; max-width:1100px; width:100%; margin:0 auto; padding:2rem; gap:2rem; align-items:start; }
+.col-left,.col-right { display:flex; flex-direction:column; gap:1.25rem; }
+.lbl { font-family:'DM Mono',monospace; font-size:0.65rem; letter-spacing:0.14em; text-transform:uppercase; color:var(--ink-3); margin-bottom:0.3rem; }
+
+/* Drop zone */
+.drop-zone { border:2px dashed var(--ink-3); min-height:250px; display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:pointer; position:relative; background:var(--paper-2); gap:0.8rem; padding:1.5rem; transition:border-color .15s,background .15s; }
+.drop-zone:hover,.drop-zone.drag { border-color:var(--accent); background:#fdf5f0; }
+.drop-zone.loaded { border-style:solid; border-color:var(--ink); cursor:default; }
+.drop-icon { font-size:2.2rem; }
+.drop-text { font-size:.95rem; font-weight:600; color:var(--ink-2); text-align:center; }
+.drop-sub { font-family:'DM Mono',monospace; font-size:.7rem; color:var(--ink-3); }
+input[type=file] { display:none; }
+.browse-btn { font-family:'Syne',sans-serif; font-size:.78rem; font-weight:700; letter-spacing:.05em; padding:.45rem 1.2rem; background:var(--ink); color:var(--paper); border:none; cursor:pointer; transition:background .15s; }
+.browse-btn:hover { background:var(--accent); }
+#svgWrap { display:none; width:100%; align-items:center; justify-content:center; }
+#svgWrap.on { display:flex; }
+#svgThumb { max-width:100%; max-height:200px; object-fit:contain; }
+.fbadge { position:absolute; top:10px; left:10px; font-family:'DM Mono',monospace; font-size:.63rem; padding:2px 7px; background:var(--ink); color:var(--paper); display:none; }
+.chg { position:absolute; top:10px; right:10px; font-family:'DM Mono',monospace; font-size:.63rem; padding:2px 7px; background:var(--paper-3); color:var(--ink-2); border:1px solid var(--ink-3); cursor:pointer; display:none; }
+.chg:hover { background:var(--accent); color:#fff; border-color:var(--accent); }
+
+/* Format grid */
+.fgrid { display:grid; grid-template-columns:repeat(3,1fr); gap:.5rem; }
+.fcard { border:1.5px solid var(--ink-3); padding:.65rem .5rem; cursor:pointer; transition:all .12s; text-align:center; background:var(--paper-2); position:relative; }
+.fcard:hover { border-color:var(--ink); background:var(--paper); }
+.fcard.on { border-color:var(--accent); background:#fff; border-width:2px; }
+.fcard.on .fext { color:var(--accent); }
+.fext { font-family:'DM Mono',monospace; font-size:.85rem; font-weight:500; color:var(--ink); display:block; margin-bottom:2px; }
+.fdesc { font-family:'DM Mono',monospace; font-size:.58rem; color:var(--ink-3); line-height:1.3; }
+.fbadge2 { position:absolute; top:-1px; right:-1px; font-family:'DM Mono',monospace; font-size:.53rem; padding:1px 5px; color:#fff; }
+.r { background:var(--blue); } .v { background:var(--green); } .d { background:var(--purple); }
+
+/* Controls */
+.cg { display:flex; flex-direction:column; gap:.45rem; }
+.cl { font-family:'DM Mono',monospace; font-size:.7rem; letter-spacing:.07em; color:var(--ink-2); display:flex; justify-content:space-between; align-items:center; }
+.cl em { font-style:normal; font-weight:500; color:var(--accent); }
+input[type=range] { -webkit-appearance:none; width:100%; height:3px; background:var(--paper-3); outline:none; cursor:pointer; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:15px; height:15px; background:var(--ink); cursor:pointer; transition:background .12s; }
+input[type=range]::-webkit-slider-thumb:hover { background:var(--accent); }
+.drow { display:grid; grid-template-columns:1fr auto 1fr auto; gap:.4rem; align-items:center; }
+.di { font-family:'DM Mono',monospace; font-size:.82rem; padding:.45rem .6rem; border:1.5px solid var(--ink); background:var(--paper); color:var(--ink); outline:none; width:100%; }
+.di:focus { border-color:var(--accent); }
+.dsep { font-family:'DM Mono',monospace; font-size:.75rem; color:var(--ink-3); }
+.lbtn { font-family:'DM Mono',monospace; font-size:.63rem; padding:.3rem .6rem; border:1.5px solid var(--ink); background:transparent; cursor:pointer; color:var(--ink-2); transition:all .12s; }
+.lbtn.on { background:var(--ink); color:var(--paper); }
+.bstrip,.pgrow,.dprow { display:flex; gap:.4rem; flex-wrap:wrap; }
+.bbtn,.pgbtn,.dpbtn { padding:.38rem .55rem; border:1.5px solid var(--ink); background:transparent; font-family:'DM Mono',monospace; font-size:.65rem; cursor:pointer; color:var(--ink-2); transition:all .12s; display:flex; align-items:center; gap:4px; }
+.bbtn.on,.pgbtn.on,.dpbtn.on { background:var(--ink); color:var(--paper); }
+.pgbtn,.dpbtn { flex:1; justify-content:center; }
+.sw { width:12px; height:12px; border:1px solid #999; flex-shrink:0; }
+.chksw { background-image:linear-gradient(45deg,#ccc 25%,transparent 25%),linear-gradient(-45deg,#ccc 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#ccc 75%),linear-gradient(-45deg,transparent 75%,#ccc 75%); background-size:6px 6px; background-position:0 0,0 3px,3px -3px,-3px 0; background-color:#fff; }
+.tinput { font-family:'DM Mono',monospace; font-size:.8rem; padding:.45rem .6rem; border:1.5px solid var(--ink); background:var(--paper); color:var(--ink); outline:none; width:100%; }
+.tinput:focus { border-color:var(--accent); }
+
+/* Panel */
+.panel { display:none; flex-direction:column; gap:.7rem; }
+.panel.on { display:flex; }
+hr { border:none; border-top:1px solid var(--paper-3); }
+
+/* Preview */
+.prev { border:1.5px solid var(--ink); background:var(--paper-2); min-height:160px; display:flex; flex-direction:column; align-items:center; justify-content:center; position:relative; padding:1rem; overflow:hidden; }
+.prevph { font-family:'DM Mono',monospace; font-size:.72rem; color:var(--ink-3); text-align:center; }
+#outImg { max-width:100%; max-height:180px; object-fit:contain; display:none; }
+.docprev { display:none; flex-direction:column; align-items:center; gap:.5rem; }
+.docprev .ei { font-size:2.8rem; line-height:1; }
+.docprev .el { font-family:'DM Mono',monospace; font-size:.75rem; color:var(--ink-2); }
+.obadge { position:absolute; top:8px; right:8px; font-family:'DM Mono',monospace; font-size:.6rem; padding:2px 6px; color:#fff; background:var(--accent); }
+
+/* Actions */
+.actions { display:flex; gap:.75rem; flex-wrap:wrap; align-items:center; }
+.cvbtn { font-family:'Syne',sans-serif; font-size:.9rem; font-weight:800; letter-spacing:.06em; padding:.85rem 2rem; text-transform:uppercase; background:var(--accent); color:#fff; border:2px solid var(--accent); cursor:pointer; transition:all .15s; flex:1; }
+.cvbtn:hover { background:var(--accent-2); border-color:var(--accent-2); }
+.cvbtn:disabled { background:var(--ink-3); border-color:var(--ink-3); cursor:not-allowed; }
+.dlbtn { font-family:'Syne',sans-serif; font-size:.82rem; font-weight:700; letter-spacing:.04em; padding:.85rem 1.25rem; text-transform:uppercase; background:var(--ink); color:var(--paper); border:2px solid var(--ink); cursor:pointer; transition:all .15s; display:none; }
+.dlbtn:hover { background:var(--green); border-color:var(--green); }
+.dlbtn.on { display:block; }
+.rstbtn { font-family:'DM Mono',monospace; font-size:.7rem; padding:.4rem .8rem; border:1.5px solid var(--ink); background:transparent; cursor:pointer; color:var(--ink-3); transition:all .12s; }
+.rstbtn:hover { border-color:var(--accent); color:var(--accent); }
+.stmsg { font-family:'DM Mono',monospace; font-size:.7rem; color:var(--ink-3); width:100%; padding-top:.2rem; }
+canvas { display:none; }
+@media(max-width:760px){ main{grid-template-columns:1fr;padding:1rem;} }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">SVG<span> Converter</span></div>
+  <div class="tagline">// PNG · JPEG · WebP · SVG · PDF · DOCX</div>
+</header>
+<main>
+  <!-- LEFT -->
+  <div class="col-left">
+    <div>
+      <div class="lbl">1 — Upload SVG</div>
+      <div class="drop-zone" id="dz">
+        <div id="dzDefault" style="display:flex;flex-direction:column;align-items:center;gap:.7rem">
+          <div class="drop-icon">⬡</div>
+          <div class="drop-text">Drop your SVG here</div>
+          <div class="drop-sub">or click to browse</div>
+          <button class="browse-btn" onclick="document.getElementById('fi').click()">Browse files</button>
+        </div>
+        <div id="svgWrap"><img id="svgThumb" alt=""></div>
+        <div class="fbadge" id="fnbadge"></div>
+        <button class="chg" id="chgBtn" onclick="document.getElementById('fi').click()">Change file</button>
+        <input type="file" id="fi" accept=".svg,image/svg+xml">
+      </div>
+    </div>
+    <div>
+      <div class="lbl">Output preview</div>
+      <div class="prev">
+        <div class="prevph" id="prevPh">Convert to see preview</div>
+        <img id="outImg" alt="output">
+        <div class="docprev" id="docPrev">
+          <div class="ei" id="docEmoji">📄</div>
+          <div class="el" id="docLabel">Ready</div>
+        </div>
+        <div class="obadge" id="obadge">OUTPUT</div>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="cvbtn" id="cvBtn" disabled>Convert</button>
+      <button class="dlbtn" id="dlBtn">⬇ Download</button>
+      <button class="rstbtn" id="rstBtn">Reset</button>
+      <div class="stmsg" id="st">No file loaded</div>
+    </div>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="col-right">
+    <div>
+      <div class="lbl">2 — Output format</div>
+      <div class="fgrid" id="fgrid">
+        <div class="fcard on" data-fmt="png"><span class="fbadge2 r">RASTER</span><span class="fext">.PNG</span><span class="fdesc">Lossless<br>transparency</span></div>
+        <div class="fcard" data-fmt="jpeg"><span class="fbadge2 r">RASTER</span><span class="fext">.JPEG</span><span class="fdesc">Compressed<br>photos</span></div>
+        <div class="fcard" data-fmt="webp"><span class="fbadge2 r">RASTER</span><span class="fext">.WebP</span><span class="fdesc">Modern web<br>efficient</span></div>
+        <div class="fcard" data-fmt="svg"><span class="fbadge2 v">VECTOR</span><span class="fext">.SVG</span><span class="fdesc">Pass-through<br>lossless</span></div>
+        <div class="fcard" data-fmt="pdf"><span class="fbadge2 d">DOC</span><span class="fext">.PDF</span><span class="fdesc">Print-ready<br>universal</span></div>
+        <div class="fcard" data-fmt="docx"><span class="fbadge2 d">DOC</span><span class="fext">.DOCX</span><span class="fdesc">Word document<br>editable</span></div>
+      </div>
+    </div>
+    <hr>
+
+    <!-- RASTER panel -->
+    <div class="panel on" id="pRaster">
+      <div class="lbl">3 — Raster settings</div>
+      <div class="cg">
+        <div class="cl">Scale <em id="scaleVal">2×</em></div>
+        <input type="range" id="scaleR" min="1" max="8" step=".5" value="2">
+      </div>
+      <div class="cg">
+        <div class="cl">Custom size (px) <button class="lbtn on" id="lockBtn">⇔ linked</button></div>
+        <div class="drow">
+          <input class="di" type="number" id="wIn" placeholder="W" min="1">
+          <span class="dsep">×</span>
+          <input class="di" type="number" id="hIn" placeholder="H" min="1">
+        </div>
+        <div style="font-family:'DM Mono',monospace;font-size:.63rem;color:var(--ink-3)">leave blank to use scale</div>
+      </div>
+      <div class="cg" id="qualGrp" style="opacity:.4">
+        <div class="cl">Quality — JPEG/WebP <em id="qualVal">92%</em></div>
+        <input type="range" id="qualR" min="10" max="100" step="5" value="92" disabled>
+      </div>
+      <div class="cg">
+        <div class="cl">Background</div>
+        <div class="bstrip" id="bgStrip">
+          <button class="bbtn on" data-bg="transparent"><div class="sw chksw"></div>None</button>
+          <button class="bbtn" data-bg="white"><div class="sw" style="background:#fff"></div>White</button>
+          <button class="bbtn" data-bg="black"><div class="sw" style="background:#000"></div>Black</button>
+          <button class="bbtn" data-bg="custom"><div class="sw" id="custsw" style="background:#e05c2a"></div>Custom</button>
+        </div>
+        <input type="color" id="custCol" value="#e05c2a" style="width:100%;height:28px;border:1.5px solid var(--ink);cursor:pointer;display:none;margin-top:4px">
+      </div>
+    </div>
+
+    <!-- SVG panel -->
+    <div class="panel" id="pSvg">
+      <div class="lbl">3 — SVG export</div>
+      <div style="font-family:'DM Mono',monospace;font-size:.72rem;color:var(--ink-2);line-height:1.6">Lossless vector pass-through. Original file exported as-is or minified.</div>
+      <div class="cg">
+        <div class="cl">Optimise</div>
+        <div style="display:flex;gap:.5rem">
+          <button class="pgbtn on" id="svgOptN">None</button>
+          <button class="pgbtn" id="svgOptM">Minify</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PDF panel -->
+    <div class="panel" id="pPdf">
+      <div class="lbl">3 — PDF settings</div>
+      <div class="cg">
+        <div class="cl">Page size</div>
+        <div class="pgrow" id="pdfPS">
+          <button class="pgbtn on" data-ps="a4">A4</button>
+          <button class="pgbtn" data-ps="letter">Letter</button>
+          <button class="pgbtn" data-ps="a3">A3</button>
+          <button class="pgbtn" data-ps="legal">Legal</button>
+          <button class="pgbtn" data-ps="a5">A5</button>
+        </div>
+      </div>
+      <div class="cg">
+        <div class="cl">Orientation</div>
+        <div style="display:flex;gap:.5rem">
+          <button class="pgbtn on" id="pdfP">Portrait</button>
+          <button class="pgbtn" id="pdfL">Landscape</button>
+        </div>
+      </div>
+      <div class="cg">
+        <div class="cl">Render quality (DPI)</div>
+        <div class="dprow" id="pdfDPI">
+          <button class="dpbtn" data-dpi="72">72</button>
+          <button class="dpbtn on" data-dpi="150">150</button>
+          <button class="dpbtn" data-dpi="300">300</button>
+          <button class="dpbtn" data-dpi="600">600 HQ</button>
+        </div>
+      </div>
+      <div class="cg">
+        <div class="cl">Layout</div>
+        <div style="display:flex;gap:.5rem">
+          <button class="pgbtn on" id="pdfFit">Fit (margin)</button>
+          <button class="pgbtn" id="pdfFill">Fill page</button>
+        </div>
+      </div>
+      <div class="cg">
+        <div class="cl">Page background</div>
+        <div class="bstrip" id="pdfBG">
+          <button class="bbtn on" data-bg="white"><div class="sw" style="background:#fff"></div>White</button>
+          <button class="bbtn" data-bg="transparent"><div class="sw chksw"></div>None</button>
+          <button class="bbtn" data-bg="black"><div class="sw" style="background:#000"></div>Black</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- DOCX panel -->
+    <div class="panel" id="pDocx">
+      <div class="lbl">3 — Word settings</div>
+      <div class="cg">
+        <div class="cl">Page size</div>
+        <div class="pgrow" id="dxPS">
+          <button class="pgbtn on" data-ps="a4">A4</button>
+          <button class="pgbtn" data-ps="letter">Letter</button>
+          <button class="pgbtn" data-ps="a3">A3</button>
+          <button class="pgbtn" data-ps="legal">Legal</button>
+        </div>
+      </div>
+      <div class="cg">
+        <div class="cl">Image alignment</div>
+        <div style="display:flex;gap:.5rem">
+          <button class="pgbtn" id="dxL">Left</button>
+          <button class="pgbtn on" id="dxC">Center</button>
+          <button class="pgbtn" id="dxR">Right</button>
+        </div>
+      </div>
+      <div class="cg">
+        <div class="cl">Resolution (DPI)</div>
+        <div class="dprow" id="dxDPI">
+          <button class="dpbtn" data-dpi="96">96</button>
+          <button class="dpbtn on" data-dpi="150">150</button>
+          <button class="dpbtn" data-dpi="300">300 HQ</button>
+        </div>
+      </div>
+      <div class="cg">
+        <div class="cl">Caption (optional)</div>
+        <input class="tinput" type="text" id="dxCap" placeholder="e.g. Figure 1 — Logo">
+      </div>
+    </div>
+  </div>
+</main>
+<canvas id="cv"></canvas>
+
+<script>
+// ── State ──
+let svgTxt = null, svgW = 0, svgH = 0, ar = 1;
+let linked = true, bgColor = 'transparent', pdfBg = 'white';
+let fmt = 'png', fname = 'converted', outBlob = null, tmr;
+let svgOpt = 'none';
+let pdfPS = 'a4', pdfOri = 'portrait', pdfDpi = 150, pdfLayout = 'fit';
+let dxPS = 'a4', dxAlign = 'center', dxDpi = 150;
+
+// ── Refs ──
+const dz = document.getElementById('dz');
+const fi = document.getElementById('fi');
+const dzDef = document.getElementById('dzDefault');
+const svgWrap = document.getElementById('svgWrap');
+const svgThumb = document.getElementById('svgThumb');
+const fnbadge = document.getElementById('fnbadge');
+const chgBtn = document.getElementById('chgBtn');
+const scaleR = document.getElementById('scaleR');
+const scaleVal = document.getElementById('scaleVal');
+const wIn = document.getElementById('wIn');
+const hIn = document.getElementById('hIn');
+const lockBtn = document.getElementById('lockBtn');
+const qualR = document.getElementById('qualR');
+const qualVal = document.getElementById('qualVal');
+const qualGrp = document.getElementById('qualGrp');
+const cvBtn = document.getElementById('cvBtn');
+const dlBtn = document.getElementById('dlBtn');
+const rstBtn = document.getElementById('rstBtn');
+const st = document.getElementById('st');
+const outImg = document.getElementById('outImg');
+const prevPh = document.getElementById('prevPh');
+const docPrev = document.getElementById('docPrev');
+const docEmoji = document.getElementById('docEmoji');
+const docLabel = document.getElementById('docLabel');
+const obadge = document.getElementById('obadge');
+const cv = document.getElementById('cv');
+const custCol = document.getElementById('custCol');
+const custsw = document.getElementById('custsw');
+
+// ── Format cards ──
+document.getElementById('fgrid').querySelectorAll('.fcard').forEach(c => {
+  c.onclick = () => {
+    document.querySelectorAll('.fcard').forEach(x => x.classList.remove('on'));
+    c.classList.add('on'); fmt = c.dataset.fmt;
+    ['pRaster','pSvg','pPdf','pDocx'].forEach(id => document.getElementById(id).classList.remove('on'));
+    if (['png','jpeg','webp'].includes(fmt)) {
+      document.getElementById('pRaster').classList.add('on');
+      const nq = fmt !== 'png';
+      qualR.disabled = !nq; qualGrp.style.opacity = nq ? '1' : '.4';
+    } else {
+      document.getElementById(fmt === 'svg' ? 'pSvg' : fmt === 'pdf' ? 'pPdf' : 'pDocx').classList.add('on');
+    }
+    dlBtn.classList.remove('on'); outBlob = null;
+    if (svgTxt && ['png','jpeg','webp'].includes(fmt)) schedulePrev();
+  };
+});
+
+// ── Scale / quality ──
+scaleR.oninput = () => { scaleVal.textContent = parseFloat(scaleR.value) + '×'; schedulePrev(); };
+qualR.oninput = () => { qualVal.textContent = qualR.value + '%'; };
+lockBtn.onclick = () => { linked = !linked; lockBtn.textContent = linked ? '⇔ linked' : '⇿ free'; lockBtn.classList.toggle('on', linked); };
+wIn.oninput = () => { if (linked && svgH && wIn.value) hIn.value = Math.round(parseInt(wIn.value)/ar); };
+hIn.oninput = () => { if (linked && svgW && hIn.value) wIn.value = Math.round(parseInt(hIn.value)*ar); };
+
+// ── BG strips ──
+function setupBG(id, setter) {
+  document.getElementById(id).querySelectorAll('.bbtn').forEach(b => {
+    b.onclick = () => {
+      document.getElementById(id).querySelectorAll('.bbtn').forEach(x => x.classList.remove('on'));
+      b.classList.add('on'); setter(b.dataset.bg);
+      if (id === 'bgStrip') { custCol.style.display = bgColor === 'custom' ? 'block' : 'none'; schedulePrev(); }
+    };
+  });
+}
+setupBG('bgStrip', v => { bgColor = v; });
+setupBG('pdfBG', v => { pdfBg = v; });
+custCol.oninput = () => { custsw.style.background = custCol.value; schedulePrev(); };
+
+// ── PDF controls ──
+document.getElementById('pdfPS').querySelectorAll('.pgbtn').forEach(b => {
+  b.onclick = () => { document.getElementById('pdfPS').querySelectorAll('.pgbtn').forEach(x=>x.classList.remove('on')); b.classList.add('on'); pdfPS = b.dataset.ps; };
+});
+document.getElementById('pdfP').onclick = () => { pdfOri='portrait'; document.getElementById('pdfP').classList.add('on'); document.getElementById('pdfL').classList.remove('on'); };
+document.getElementById('pdfL').onclick = () => { pdfOri='landscape'; document.getElementById('pdfL').classList.add('on'); document.getElementById('pdfP').classList.remove('on'); };
+document.getElementById('pdfDPI').querySelectorAll('.dpbtn').forEach(b => {
+  b.onclick = () => { document.getElementById('pdfDPI').querySelectorAll('.dpbtn').forEach(x=>x.classList.remove('on')); b.classList.add('on'); pdfDpi = parseInt(b.dataset.dpi); };
+});
+document.getElementById('pdfFit').onclick = () => { pdfLayout='fit'; document.getElementById('pdfFit').classList.add('on'); document.getElementById('pdfFill').classList.remove('on'); };
+document.getElementById('pdfFill').onclick = () => { pdfLayout='fill'; document.getElementById('pdfFill').classList.add('on'); document.getElementById('pdfFit').classList.remove('on'); };
+
+// ── DOCX controls ──
+document.getElementById('dxPS').querySelectorAll('.pgbtn').forEach(b => {
+  b.onclick = () => { document.getElementById('dxPS').querySelectorAll('.pgbtn').forEach(x=>x.classList.remove('on')); b.classList.add('on'); dxPS = b.dataset.ps; };
+});
+['dxL','dxC','dxR'].forEach(id => {
+  document.getElementById(id).onclick = () => {
+    ['dxL','dxC','dxR'].forEach(i => document.getElementById(i).classList.remove('on'));
+    document.getElementById(id).classList.add('on');
+    dxAlign = {dxL:'left',dxC:'center',dxR:'right'}[id];
+  };
+});
+document.getElementById('dxDPI').querySelectorAll('.dpbtn').forEach(b => {
+  b.onclick = () => { document.getElementById('dxDPI').querySelectorAll('.dpbtn').forEach(x=>x.classList.remove('on')); b.classList.add('on'); dxDpi = parseInt(b.dataset.dpi); };
+});
+
+// ── SVG opt ──
+document.getElementById('svgOptN').onclick = () => { svgOpt='none'; document.getElementById('svgOptN').classList.add('on'); document.getElementById('svgOptM').classList.remove('on'); };
+document.getElementById('svgOptM').onclick = () => { svgOpt='minify'; document.getElementById('svgOptM').classList.add('on'); document.getElementById('svgOptN').classList.remove('on'); };
+
+// ── File loading ──
+dz.onclick = e => { if (e.target.tagName==='BUTTON'||e.target.tagName==='INPUT') return; if (!svgTxt) fi.click(); };
+dz.ondragover = e => { e.preventDefault(); dz.classList.add('drag'); };
+dz.ondragleave = () => dz.classList.remove('drag');
+dz.ondrop = e => { e.preventDefault(); dz.classList.remove('drag'); if (e.dataTransfer.files[0]) load(e.dataTransfer.files[0]); };
+fi.onchange = () => { if (fi.files[0]) load(fi.files[0]); };
+
+function load(file) {
+  if (!file.name.toLowerCase().endsWith('.svg') && file.type !== 'image/svg+xml') { setS('⚠ Please upload a .svg file'); return; }
+  fname = file.name.replace(/\.svg$/i, '');
+  const r = new FileReader();
+  r.onload = e => {
+    svgTxt = e.target.result;
+    parseDims(svgTxt);
+    const blob = new Blob([svgTxt], { type:'image/svg+xml' });
+    svgThumb.src = URL.createObjectURL(blob);
+    dzDef.style.display = 'none';
+    svgWrap.classList.add('on');
+    fnbadge.textContent = file.name; fnbadge.style.display = 'block';
+    chgBtn.style.display = 'block';
+    dz.classList.add('loaded');
+    cvBtn.disabled = false;
+    dlBtn.classList.remove('on'); outBlob = null;
+    setS('Loaded: ' + file.name);
+    schedulePrev();
+  };
+  r.readAsText(file);
+}
+
+function parseDims(svg) {
+  const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+  const el = doc.querySelector('svg');
+  if (!el) { svgW = svgH = 500; ar = 1; return; }
+  let w = parseFloat(el.getAttribute('width'));
+  let h = parseFloat(el.getAttribute('height'));
+  if (!w || !h) {
+    const vb = (el.getAttribute('viewBox')||'').split(/[\s,]+/);
+    w = parseFloat(vb[2])||500; h = parseFloat(vb[3])||500;
+  }
+  svgW = w; svgH = h; ar = w/h;
+  wIn.placeholder = Math.round(w*2); hIn.placeholder = Math.round(h*2);
+}
+
+// ── Scheduling ──
+function schedulePrev() {
+  if (!svgTxt || !['png','jpeg','webp'].includes(fmt)) return;
+  clearTimeout(tmr); tmr = setTimeout(() => renderRaster(false), 500);
+}
+
+// ── Convert ──
+cvBtn.onclick = async () => {
+  if (!svgTxt) return;
+  setS('Converting…'); cvBtn.disabled = true; cvBtn.textContent = 'Working…';
+  try {
+    if (['png','jpeg','webp'].includes(fmt)) {
+      await new Promise((res, rej) => renderRaster(true, res, rej));
+    } else if (fmt === 'svg') exportSVG();
+    else if (fmt === 'pdf') await exportPDF();
+    else if (fmt === 'docx') await exportDOCX();
+  } catch(e) {
+    setS('⚠ Error: ' + (e && e.message ? e.message : String(e)));
+    console.error(e);
+  }
+  cvBtn.disabled = false; cvBtn.textContent = 'Convert';
+};
+
+// ── Raster ──
+function renderRaster(final, res, rej) {
+  const scale = parseFloat(scaleR.value);
+  const outW = parseInt(wIn.value) || Math.round(svgW * scale);
+  const outH = parseInt(hIn.value) || Math.round(svgH * scale);
+  const img = new Image();
+  const blob = new Blob([svgTxt], { type:'image/svg+xml' });
+  const url = URL.createObjectURL(blob);
+  img.onload = () => {
+    cv.width = outW; cv.height = outH;
+    const ctx = cv.getContext('2d');
+    ctx.clearRect(0,0,outW,outH);
+    const bg = bgColor==='custom' ? custCol.value : bgColor;
+    if (bg !== 'transparent') { ctx.fillStyle = bg; ctx.fillRect(0,0,outW,outH); }
+    ctx.drawImage(img, 0, 0, outW, outH);
+    URL.revokeObjectURL(url);
+    const mime = fmt==='jpeg'?'image/jpeg':fmt==='webp'?'image/webp':'image/png';
+    cv.toBlob(b => {
+      outBlob = b;
+      outImg.src = URL.createObjectURL(b);
+      outImg.style.display = 'block';
+      docPrev.style.display = 'none';
+      prevPh.style.display = 'none';
+      obadge.textContent = fmt.toUpperCase(); obadge.style.background = 'var(--blue)';
+      if (final) { dlBtn.classList.add('on'); setS('✓ '+outW+'×'+outH+'px — '+(b.size/1024).toFixed(1)+' KB'); if(res)res(); }
+      else setS('Preview: '+outW+'×'+outH+'px');
+    }, mime, parseInt(qualR.value)/100);
+  };
+  img.onerror = (e) => { URL.revokeObjectURL(url); const err = new Error('SVG render failed'); if(rej)rej(err); else setS('⚠ '+err.message); };
+  img.src = url;
+}
+
+// ── SVG ──
+function exportSVG() {
+  let c = svgTxt;
+  if (svgOpt==='minify') c = c.replace(/<!--[\s\S]*?-->/g,'').replace(/\s+/g,' ').replace(/> </g,'><').trim();
+  outBlob = new Blob([c], { type:'image/svg+xml' });
+  showDocOut('🔷','SVG exported — lossless','var(--green)');
+  dlBtn.classList.add('on');
+  setS('✓ SVG — '+(outBlob.size/1024).toFixed(1)+' KB');
+}
+
+// ── PDF (built from scratch — no jsPDF) ──
+const PDF_MM = { a4:[210,297], letter:[215.9,279.4], a3:[297,420], legal:[215.9,355.6], a5:[148,210] };
+
+async function exportPDF() {
+  const scale = pdfDpi / 96;
+  const imgW = Math.round(svgW * scale);
+  const imgH = Math.round(svgH * scale);
+  const dataUrl = await renderToDataURL(imgW, imgH, pdfBg==='transparent'?'transparent':pdfBg);
+  const pngB64 = dataUrl.split(',')[1];
+  const pngBytes = b64ToBytes(pngB64);
+
+  let [pgW, pgH] = PDF_MM[pdfPS];
+  if (pdfOri === 'landscape') { [pgW, pgH] = [pgH, pgW]; }
+
+  // PDF units: points (1pt = 1/72 inch, 1mm = 72/25.4 pt)
+  const mm2pt = v => v * 72 / 25.4;
+  const PW = mm2pt(pgW), PH = mm2pt(pgH);
+  const margin = pdfLayout === 'fit' ? mm2pt(12) : 0;
+  const availW = PW - margin*2, availH = PH - margin*2;
+  const imgAR = imgW / imgH;
+  let dw, dh;
+  if (pdfLayout === 'fit') {
+    if (imgAR > availW/availH) { dw=availW; dh=dw/imgAR; } else { dh=availH; dw=dh*imgAR; }
+  } else { dw=PW; dh=PH; }
+  const dx = (PW-dw)/2, dy = (PH-dh)/2;
+
+  // Build PDF manually
+  const objs = [];
+  const push = (o) => { objs.push(o); return objs.length; };
+
+  // Object 1: catalog
+  const catId = push(null);
+  // Object 2: pages
+  const pagesId = push(null);
+  // Object 3: page
+  const pageId = push(null);
+  // Object 4: image XObject
+  const imgId = push(null);
+  // Object 5: content stream
+  const contId = push(null);
+
+  // Build content stream
+  const bgLine = pdfBg==='black' ? '0 0 0 rg\n0 0 '+f(PW)+' '+f(PH)+' re\nf\n' : (pdfBg==='white' ? '1 1 1 rg\n0 0 '+f(PW)+' '+f(PH)+' re\nf\n' : '');
+  const stream = bgLine + 'q\n'+f(dw)+' 0 0 '+f(dh)+' '+f(dx)+' '+f(PH-dy-dh)+' cm\n/Im1 Do\nQ\n';
+  const streamBytes = strToBytes(stream);
+
+  objs[catId-1]  = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
+  objs[pagesId-1]= `<< /Type /Pages /Kids [${pageId} 0 R] /Count 1 >>`;
+  objs[pageId-1] = `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${f(PW)} ${f(PH)}] /Contents ${contId} 0 R /Resources << /XObject << /Im1 ${imgId} 0 R >> >> >>`;
+  objs[imgId-1]  = `<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${pngBytes.length} >>`;
+  // For PDF images we need JPEG not PNG — re-render as JPEG
+  const jpegUrl = await renderToDataURL(imgW, imgH, pdfBg==='transparent'?'white':pdfBg, 'image/jpeg', 0.92);
+  const jpegBytes = b64ToBytes(jpegUrl.split(',')[1]);
+  objs[imgId-1]  = `<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>`;
+  objs[contId-1] = `<< /Length ${streamBytes.length} >>`;
+
+  // Assemble PDF
+  const header = '%PDF-1.4\n';
+  const parts = [strToBytes(header)];
+  const offsets = [];
+  let pos = header.length;
+
+  for (let i = 0; i < objs.length; i++) {
+    const objNum = i+1;
+    offsets.push(pos);
+    let chunk;
+    if (objNum === imgId) {
+      // Image object with binary stream
+      const hdr = objNum+' 0 obj\n'+objs[i]+'\nstream\n';
+      const ftr = '\nendstream\nendobj\n';
+      chunk = concatBytes([strToBytes(hdr), jpegBytes, strToBytes(ftr)]);
+    } else if (objNum === contId) {
+      const hdr = objNum+' 0 obj\n'+objs[i]+'\nstream\n';
+      const ftr = '\nendstream\nendobj\n';
+      chunk = concatBytes([strToBytes(hdr), streamBytes, strToBytes(ftr)]);
+    } else {
+      chunk = strToBytes(objNum+' 0 obj\n'+objs[i]+'\nendobj\n');
+    }
+    parts.push(chunk);
+    pos += chunk.length;
+  }
+
+  const xrefPos = pos;
+  let xref = 'xref\n0 '+(objs.length+1)+'\n';
+  xref += '0000000000 65535 f \n';
+  for (const o of offsets) xref += o.toString().padStart(10,'0')+' 00000 n \n';
+  const trailer = 'trailer\n<< /Size '+(objs.length+1)+' /Root '+catId+' 0 R >>\nstartxref\n'+xrefPos+'\n%%EOF';
+  parts.push(strToBytes(xref+trailer));
+
+  outBlob = new Blob([concatBytes(parts)], { type:'application/pdf' });
+  showDocOut('📄','PDF — '+pdfPS.toUpperCase()+' '+pdfOri,'var(--purple)');
+  dlBtn.classList.add('on');
+  setS('✓ PDF '+pdfPS.toUpperCase()+' — '+(outBlob.size/1024).toFixed(1)+' KB');
+}
+
+// ── DOCX (raw OOXML + JSZip) ──
+const DOCX_PS = {
+  a4:     {w:7772400,h:11090160}, letter:{w:7920000,h:10260000},
+  a3:     {w:11090160,h:15679200}, legal:{w:7920000,h:13003200}
+};
+
+async function exportDOCX() {
+  if (typeof JSZip === 'undefined') throw new Error('JSZip not loaded — check internet connection');
+  const scale = dxDpi/96;
+  const imgW = Math.round(svgW*scale), imgH = Math.round(svgH*scale);
+  const dataUrl = await renderToDataURL(imgW, imgH, 'white');
+  const pngBytes = b64ToBytes(dataUrl.split(',')[1]);
+
+  const ps = DOCX_PS[dxPS];
+  const margin = 914400; // 1 inch in EMU
+  const availW = ps.w - margin*2;
+  const drawW = availW, drawH = Math.round(drawW / (imgW/imgH));
+  const algn = dxAlign;
+  const cap = document.getElementById('dxCap').value.trim();
+
+  const capXml = cap ? `<w:p><w:pPr><w:jc w:val="${algn}"/></w:pPr><w:r><w:rPr><w:i/><w:color w:val="555555"/><w:sz w:val="20"/></w:rPr><w:t>${esc(cap)}</w:t></w:r></w:p>` : '';
+
+  const docXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:wpc="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
+<w:body>
+<w:p><w:pPr><w:jc w:val="${algn}"/></w:pPr><w:r><w:drawing>
+<wp:inline><wp:extent cx="${drawW}" cy="${drawH}"/><wp:docPr id="1" name="Img1"/>
+<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
+<pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="Img1"/><pic:cNvPicPr/></pic:nvPicPr>
+<pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
+<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${drawW}" cy="${drawH}"/></a:xfrm>
+<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>
+</pic:pic></a:graphicData></a:graphic>
+</wp:inline></w:drawing></w:r></w:p>
+${capXml}
+<w:sectPr>
+<w:pgSz w:w="${Math.round(ps.w/914400*1440)}" w:h="${Math.round(ps.h/914400*1440)}"/>
+<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>
+</w:sectPr>
+</w:body></w:document>`;
+
+  const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/img1.png"/>
+</Relationships>`;
+
+  const ct = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Default Extension="png" ContentType="image/png"/>
+<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>`;
+
+  const appRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`;
+
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', ct);
+  zip.file('_rels/.rels', appRels);
+  zip.file('word/document.xml', docXml);
+  zip.file('word/_rels/document.xml.rels', rels);
+  zip.file('word/media/img1.png', pngBytes);
+
+  const blob = await zip.generateAsync({ type:'blob', mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+  outBlob = blob;
+  showDocOut('📝','Word document ready','var(--purple)');
+  dlBtn.classList.add('on');
+  setS('✓ DOCX '+dxPS.toUpperCase()+' — '+(blob.size/1024).toFixed(1)+' KB');
+}
+
+// ── Helpers ──
+function renderToDataURL(w, h, bg, mime, q) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    const blob = new Blob([svgTxt], { type:'image/svg+xml' });
+    const url = URL.createObjectURL(blob);
+    img.onload = () => {
+      cv.width = w; cv.height = h;
+      const ctx = cv.getContext('2d');
+      ctx.clearRect(0,0,w,h);
+      if (bg && bg !== 'transparent') { ctx.fillStyle = bg; ctx.fillRect(0,0,w,h); }
+      ctx.drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      res(cv.toDataURL(mime||'image/png', q||1));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Failed to render SVG to canvas')); };
+    img.src = url;
+  });
+}
+
+function b64ToBytes(b64) {
+  const bin = atob(b64); const out = new Uint8Array(bin.length);
+  for (let i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i);
+  return out;
+}
+function strToBytes(s) {
+  const out = new Uint8Array(s.length);
+  for (let i=0;i<s.length;i++) out[i]=s.charCodeAt(i)&0xff;
+  return out;
+}
+function concatBytes(arrays) {
+  const total = arrays.reduce((n,a)=>n+a.length,0);
+  const out = new Uint8Array(total); let off=0;
+  for (const a of arrays) { out.set(a,off); off+=a.length; }
+  return out;
+}
+function f(n) { return parseFloat(n.toFixed(4)); }
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function showDocOut(emoji, label, color) {
+  outImg.style.display='none'; prevPh.style.display='none';
+  docEmoji.textContent=emoji; docLabel.textContent=label;
+  docPrev.style.display='flex';
+  obadge.textContent=fmt.toUpperCase(); obadge.style.background=color;
+}
+
+// ── Download ──
+dlBtn.onclick = () => {
+  if (!outBlob) return;
+  const ext = {png:'png',jpeg:'jpg',webp:'webp',svg:'svg',pdf:'pdf',docx:'docx'}[fmt];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(outBlob);
+  a.download = fname+'.'+ext; a.click();
+};
+
+// ── Reset ──
+rstBtn.onclick = () => {
+  svgTxt=null; svgW=svgH=0; fi.value='';
+  svgThumb.src=''; dzDef.style.display='';
+  svgWrap.classList.remove('on'); fnbadge.style.display='none';
+  chgBtn.style.display='none'; dz.classList.remove('loaded');
+  outImg.src=''; outImg.style.display='none';
+  docPrev.style.display='none'; prevPh.style.display='';
+  cvBtn.disabled=true; dlBtn.classList.remove('on'); outBlob=null;
+  scaleR.value=2; scaleVal.textContent='2×';
+  wIn.value=''; hIn.value=''; wIn.placeholder='W'; hIn.placeholder='H';
+  setS('No file loaded');
+};
+
+function setS(m) { st.textContent=m; }
+</script>
+</body>
+</html>
